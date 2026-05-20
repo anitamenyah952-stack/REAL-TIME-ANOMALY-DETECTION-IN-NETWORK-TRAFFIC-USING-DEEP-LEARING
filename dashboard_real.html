@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NetGuard AI — Real-Time Anomaly Detection</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Syne:wght@400;600;700;800&display=swap');
+
+:root {
+  --bg: #07090f;
+  --panel: #0c1018;
+  --panel2: #101520;
+  --border: #1a2235;
+  --normal: #00e5aa;
+  --attack: #ff3355;
+  --warn: #ffb300;
+  --accent: #4488ff;
+  --text: #c0d0e8;
+  --muted: #3a5070;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Syne', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+body::after {
+  content:'';
+  position:fixed; inset:0;
+  background: repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,0.03) 3px,rgba(0,0,0,0.03) 4px);
+  pointer-events:none; z-index:9999;
+}
+
+/* ── Header ── */
+header {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:12px 24px;
+  background:var(--panel);
+  border-bottom:1px solid var(--border);
+  position:sticky; top:0; z-index:100;
+  gap: 12px;
+}
+
+.logo {
+  display:flex; align-items:center; gap:10px;
+  font-family:'JetBrains Mono',monospace;
+  font-size:12px; font-weight:700; letter-spacing:3px;
+  color:var(--accent); text-transform:uppercase;
+  white-space:nowrap;
+}
+
+.pulse-dot {
+  width:8px; height:8px; border-radius:50%;
+  background:var(--normal);
+  box-shadow:0 0 10px var(--normal);
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.6)} }
+
+.header-center {
+  display:flex; gap:8px; flex-wrap:wrap; justify-content:center;
+}
+
+.badge {
+  font-family:'JetBrains Mono',monospace;
+  font-size:10px; font-weight:600; letter-spacing:1px;
+  padding:4px 10px; border-radius:4px; text-transform:uppercase;
+  white-space:nowrap;
+}
+
+.badge-ws    { background:rgba(0,229,170,0.1); color:var(--normal); border:1px solid rgba(0,229,170,0.25); }
+.badge-warn  { background:rgba(255,179,0,0.1); color:var(--warn);   border:1px solid rgba(255,179,0,0.25); }
+.badge-error { background:rgba(255,51,85,0.1); color:var(--attack); border:1px solid rgba(255,51,85,0.25); }
+.badge-info  { background:rgba(68,136,255,0.1);color:var(--accent); border:1px solid rgba(68,136,255,0.25); }
+.badge-time  { background:transparent; color:var(--muted); border:1px solid var(--border); font-size:10px; }
+
+.header-right { display:flex; gap:8px; align-items:center; flex-shrink:0; }
+
+.btn {
+  font-family:'JetBrains Mono',monospace;
+  font-size:10px; font-weight:700; letter-spacing:1px;
+  padding:6px 14px; border-radius:4px; cursor:pointer;
+  border:none; transition:all 0.15s; text-transform:uppercase;
+  white-space:nowrap;
+}
+
+.btn-train  { background:var(--accent); color:#fff; }
+.btn-train:hover { filter:brightness(1.2); box-shadow:0 0 16px rgba(68,136,255,0.4); }
+.btn-train:disabled { opacity:0.4; cursor:not-allowed; }
+
+/* ── Layout ── */
+.main { padding:16px 20px; display:flex; flex-direction:column; gap:14px; }
+
+.row-4 { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+.row-3 { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+.row-2 { display:grid; grid-template-columns:2fr 1fr; gap:12px; }
+
+/* ── KPI ── */
+.kpi {
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:8px; padding:16px 18px;
+  position:relative; overflow:hidden;
+}
+
+.kpi::before {
+  content:''; position:absolute;
+  top:0; left:0; right:0; height:2px;
+  background:var(--c, var(--accent));
+}
+
+.kpi-label {
+  font-family:'JetBrains Mono',monospace;
+  font-size:9px; font-weight:600; letter-spacing:2px;
+  color:var(--muted); text-transform:uppercase; margin-bottom:8px;
+}
+
+.kpi-value {
+  font-family:'JetBrains Mono',monospace;
+  font-size:26px; font-weight:700; line-height:1;
+  color:var(--c, var(--text)); transition:all 0.3s;
+}
+
+.kpi-sub { font-size:10px; color:var(--muted); margin-top:5px; font-family:'JetBrains Mono',monospace; }
+
+/* ── Panel ── */
+.panel {
+  background:var(--panel); border:1px solid var(--border); border-radius:8px; overflow:hidden;
+}
+
+.ph {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:10px 16px; border-bottom:1px solid var(--border);
+  background:var(--panel2);
+}
+
+.pt {
+  font-family:'JetBrains Mono',monospace;
+  font-size:10px; font-weight:600; letter-spacing:2px;
+  color:var(--muted); text-transform:uppercase;
+  display:flex; align-items:center; gap:8px;
+}
+
+.pt-dot { width:6px; height:6px; border-radius:50%; }
+
+.pb { padding:14px 16px; }
+
+/* ── Canvas ── */
+canvas { display:block; width:100% !important; }
+
+/* ── Training log ── */
+.log-box {
+  font-family:'JetBrains Mono',monospace; font-size:10px;
+  height:180px; overflow-y:auto; color:var(--text);
+  display:flex; flex-direction:column; gap:3px;
+  padding:2px 0;
+}
+
+.log-box::-webkit-scrollbar { width:3px; }
+.log-box::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+.log-line { padding:2px 4px; border-radius:3px; color:var(--muted); }
+.log-line.ok   { color:var(--normal); }
+.log-line.err  { color:var(--attack); }
+.log-line.info { color:var(--accent); }
+
+/* ── Alert feed ── */
+.alert-feed {
+  font-family:'JetBrains Mono',monospace; font-size:10px;
+  height:180px; overflow-y:auto;
+  display:flex; flex-direction:column; gap:3px;
+}
+
+.alert-feed::-webkit-scrollbar { width:3px; }
+.alert-feed::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+.alert-row {
+  display:grid; grid-template-columns:62px 72px 1fr 80px;
+  gap:8px; align-items:center;
+  padding:5px 8px; border-radius:4px;
+  border-left:2px solid transparent;
+  animation:fadeIn 0.25s ease;
+}
+
+@keyframes fadeIn { from{opacity:0;transform:translateX(-6px)} to{opacity:1;transform:none} }
+
+.sev-critical { border-color:var(--attack); background:rgba(255,51,85,0.07); }
+.sev-high     { border-color:#ff7733; background:rgba(255,119,51,0.06); }
+.sev-medium   { border-color:var(--warn); background:rgba(255,179,0,0.05); }
+.sev-low      { border-color:var(--accent); background:rgba(68,136,255,0.04); }
+
+.sev-pip {
+  display:inline-block; width:6px; height:6px; border-radius:50%; margin-right:5px;
+  vertical-align:middle;
+}
+
+/* ── Feature bars ── */
+.feat-row { display:grid; grid-template-columns:110px 1fr 40px; gap:8px; align-items:center; margin-bottom:5px; }
+.feat-name { font-family:'JetBrains Mono',monospace; font-size:9px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.feat-bg { height:4px; border-radius:2px; background:var(--border); overflow:hidden; }
+.feat-fill { height:100%; border-radius:2px; transition:width 0.4s ease; }
+.feat-val { font-family:'JetBrains Mono',monospace; font-size:9px; color:var(--muted); text-align:right; }
+
+/* ── Threshold slider ── */
+input[type=range] {
+  -webkit-appearance:none; width:100%; height:3px;
+  border-radius:2px; background:var(--border); outline:none;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance:none; width:14px; height:14px;
+  border-radius:50%; background:var(--accent); cursor:pointer;
+  box-shadow:0 0 8px rgba(68,136,255,0.5);
+}
+
+/* ── Alert flash ── */
+#flash { position:fixed; inset:0; pointer-events:none; z-index:9998; opacity:0; border:2px solid var(--attack); }
+#flash.on { animation:fl 0.5s ease forwards; }
+@keyframes fl { 0%{opacity:1} 100%{opacity:0} }
+
+/* ── Accuracy display ── */
+.acc-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.acc-cell { background:var(--panel2); border:1px solid var(--border); border-radius:6px; padding:10px 12px; }
+.acc-val { font-family:'JetBrains Mono',monospace; font-size:18px; font-weight:700; }
+.acc-lbl { font-family:'JetBrains Mono',monospace; font-size:9px; color:var(--muted); letter-spacing:1px; margin-top:3px; text-transform:uppercase; }
+
+@media(max-width:900px) {
+  .row-4,.row-3,.row-2 { grid-template-columns:1fr 1fr; }
+}
+@media(max-width:600px) {
+  .row-4,.row-3,.row-2 { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+<div id="flash"></div>
+
+<header>
+  <div class="logo"><div class="pulse-dot"></div>ANOMALY DETECTION</div>
+  <div class="header-center">
+    <span class="badge badge-ws" id="ws-badge">⬤ CONNECTING...</span>
+    <span class="badge badge-info" id="model-badge">MODEL: NOT TRAINED</span>
+    <span class="badge badge-time" id="clock">--:--:--</span>
+  </div>
+  <div class="header-right">
+    <button class="btn btn-train" id="train-btn" onclick="startTraining()">▶ Train Model</button>
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- KPIs -->
+  <div class="row-4">
+    <div class="kpi" style="--c:var(--accent)">
+      <div class="kpi-label">Real Flows Analyzed</div>
+      <div class="kpi-value" id="k-total">0</div>
+      <div class="kpi-sub">from CICIDS2017 dataset</div>
+    </div>
+    <div class="kpi" style="--c:var(--attack)">
+      <div class="kpi-label">Anomalies Detected</div>
+      <div class="kpi-value" id="k-anom">0</div>
+      <div class="kpi-sub" id="k-rate">0.00% detection rate</div>
+    </div>
+    <div class="kpi" style="--c:var(--warn)">
+      <div class="kpi-label">Current Score</div>
+      <div class="kpi-value" id="k-score">—</div>
+      <div class="kpi-sub" id="k-thresh">threshold: —</div>
+    </div>
+    <div class="kpi" style="--c:var(--normal)">
+      <div class="kpi-label">True Label</div>
+      <div class="kpi-value" id="k-label">—</div>
+      <div class="kpi-sub" id="k-accuracy">accuracy: —</div>
+    </div>
+  </div>
+
+  <!-- Timeline (full width) -->
+  <div class="panel">
+    <div class="ph">
+      <div class="pt"><div class="pt-dot" style="background:var(--accent)"></div>Live Anomaly Score — Real Network Flows</div>
+      <span style="font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);">CICIDS2017 · 10 flows/sec</span>
+    </div>
+    <div class="pb" style="padding-bottom:10px;">
+      <canvas id="timeline" height="90"></canvas>
+    </div>
+  </div>
+
+  <!-- Middle row -->
+  <div class="row-3">
+
+    <!-- Histogram -->
+    <div class="panel">
+      <div class="ph">
+        <div class="pt"><div class="pt-dot" style="background:var(--normal)"></div>Score Distribution</div>
+      </div>
+      <div class="pb">
+        <canvas id="histogram" height="120"></canvas>
+      </div>
+    </div>
+
+    <!-- Feature deviations -->
+    <div class="panel">
+      <div class="ph">
+        <div class="pt"><div class="pt-dot" style="background:var(--warn)"></div>Feature Reconstruction Error</div>
+      </div>
+      <div class="pb" id="feat-bars"></div>
+    </div>
+
+    <!-- Threshold + accuracy -->
+    <div class="panel">
+      <div class="ph">
+        <div class="pt"><div class="pt-dot" style="background:var(--muted)"></div>Controls & Accuracy</div>
+      </div>
+      <div class="pb">
+        <div style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:10px;margin-bottom:8px;">
+            <span style="color:var(--muted);">THRESHOLD</span>
+            <span style="color:var(--warn);font-weight:700;" id="thresh-disp">—</span>
+          </div>
+          <input type="range" min="0.001" max="0.2" step="0.001" value="0.05" id="thresh-slider" oninput="setThreshold(this.value)">
+          <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--muted);font-family:'JetBrains Mono',monospace;margin-top:4px;">
+            <span>Sensitive</span><span>Conservative</span>
+          </div>
+        </div>
+        <div class="acc-grid" id="acc-grid">
+          <div class="acc-cell">
+            <div class="acc-val" id="acc-tp" style="color:var(--normal)">0</div>
+            <div class="acc-lbl">True Pos</div>
+          </div>
+          <div class="acc-cell">
+            <div class="acc-val" id="acc-tn" style="color:var(--accent)">0</div>
+            <div class="acc-lbl">True Neg</div>
+          </div>
+          <div class="acc-cell">
+            <div class="acc-val" id="acc-fp" style="color:var(--warn)">0</div>
+            <div class="acc-lbl">False Pos</div>
+          </div>
+          <div class="acc-cell">
+            <div class="acc-val" id="acc-fn" style="color:var(--attack)">0</div>
+            <div class="acc-lbl">False Neg</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom row -->
+  <div class="row-2">
+
+    <!-- Alert feed -->
+    <div class="panel">
+      <div class="ph">
+        <div class="pt"><div class="pt-dot" style="background:var(--attack)"></div>
+          Real-Time Alert Feed
+          <span id="alert-badge" style="background:rgba(255,51,85,0.15);color:var(--attack);font-size:9px;padding:1px 6px;border-radius:10px;border:1px solid rgba(255,51,85,0.3);">0</span>
+        </div>
+        <button onclick="clearAlerts()" style="font-family:'JetBrains Mono',monospace;font-size:9px;padding:3px 8px;border-radius:3px;background:transparent;border:1px solid var(--border);color:var(--muted);cursor:pointer;">Clear</button>
+      </div>
+      <div class="pb" style="padding:8px 12px;">
+        <div style="display:grid;grid-template-columns:62px 72px 1fr 80px;gap:8px;padding:3px 8px;margin-bottom:4px;">
+          <span style="font-size:8px;color:var(--muted);font-family:'JetBrains Mono',monospace;letter-spacing:1px;">TIME</span>
+          <span style="font-size:8px;color:var(--muted);font-family:'JetBrains Mono',monospace;letter-spacing:1px;">SEVERITY</span>
+          <span style="font-size:8px;color:var(--muted);font-family:'JetBrains Mono',monospace;letter-spacing:1px;">FLOW INFO</span>
+          <span style="font-size:8px;color:var(--muted);font-family:'JetBrains Mono',monospace;letter-spacing:1px;">SCORE</span>
+        </div>
+        <div class="alert-feed" id="alert-feed"></div>
+      </div>
+    </div>
+
+    <!-- Training log -->
+    <div class="panel">
+      <div class="ph">
+        <div class="pt"><div class="pt-dot" style="background:var(--accent)"></div>Training Log</div>
+      </div>
+      <div class="pb">
+        <div class="log-box" id="log-box">
+          <div class="log-line info">Waiting for training to start...</div>
+          <div class="log-line">Click "Train Model" to begin.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ── Constants ──────────────────────────────────────────────────────────────────
+const MAX_PTS = 200;
+const FEAT_NAMES = [
+  'Flow Duration','Fwd Pkts','Bwd Pkts','Fwd Bytes','Bwd Bytes',
+  'Pkt Len Max','Pkt Len Min','Pkt Len Mean','Bytes/s','Pkts/s',
+  'IAT Mean','IAT Std','SYN Flags','ACK Flags','RST Flags',
+];
+
+// ── State ──────────────────────────────────────────────────────────────────────
+let scores     = [];
+let isAnom     = [];
+let allScores  = [];
+let threshold  = 0.05;
+let ws         = null;
+let logLines   = [];
+let alertCount = 0;
+let cm = { tp:0, tn:0, fp:0, fn:0 };
+let logInterval = null;
+
+// ── WebSocket ──────────────────────────────────────────────────────────────────
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+
+  ws.onopen = () => {
+    setBadge('ws-badge', '⬤ CONNECTED', 'badge-ws');
+    // Send keepalive pings
+    setInterval(() => { if(ws.readyState===1) ws.send('ping'); }, 5000);
+  };
+
+  ws.onmessage = (e) => {
+    const d = JSON.parse(e.data);
+    if (d.type === 'flow') handleFlow(d);
+  };
+
+  ws.onclose = () => {
+    setBadge('ws-badge', '⬤ DISCONNECTED', 'badge-error');
+    setTimeout(connect, 2000);
+  };
+
+  ws.onerror = () => {
+    setBadge('ws-badge', '⬤ ERROR', 'badge-error');
+  };
+}
+
+// ── Handle real flow data ──────────────────────────────────────────────────────
+function handleFlow(d) {
+  threshold = d.threshold;
+
+  scores.push(d.score);
+  isAnom.push(d.is_anomaly);
+  allScores.push(d.score);
+
+  if (scores.length > MAX_PTS) scores.shift();
+  if (isAnom.length > MAX_PTS) isAnom.shift();
+  if (allScores.length > 2000) allScores.shift();
+
+  // Confusion matrix
+  const predicted = d.is_anomaly ? 1 : 0;
+  const actual    = d.true_label;
+  if (predicted===1 && actual===1) cm.tp++;
+  else if (predicted===0 && actual===0) cm.tn++;
+  else if (predicted===1 && actual===0) cm.fp++;
+  else if (predicted===0 && actual===1) cm.fn++;
+
+  // KPIs
+  document.getElementById('k-total').textContent  = d.total.toLocaleString();
+  document.getElementById('k-anom').textContent   = d.anomalies.toLocaleString();
+  document.getElementById('k-score').textContent  = d.score.toFixed(4);
+  document.getElementById('k-thresh').textContent = `threshold: ${d.threshold.toFixed(4)}`;
+  document.getElementById('k-label').textContent  = d.true_label === 1 ? 'ATTACK' : 'BENIGN';
+  document.getElementById('k-label').style.color  = d.true_label === 1 ? 'var(--attack)' : 'var(--normal)';
+
+  const rate = (d.anomalies / d.total * 100).toFixed(2);
+  document.getElementById('k-rate').textContent = `${rate}% detection rate`;
+
+  const total = cm.tp + cm.tn + cm.fp + cm.fn;
+  const acc   = total > 0 ? ((cm.tp + cm.tn) / total * 100).toFixed(1) : '—';
+  document.getElementById('k-accuracy').textContent = `accuracy: ${acc}%`;
+
+  // Threshold slider sync
+  document.getElementById('thresh-disp').textContent = d.threshold.toFixed(4);
+  document.getElementById('thresh-slider').value = d.threshold;
+
+  // Confusion matrix cells
+  document.getElementById('acc-tp').textContent = cm.tp.toLocaleString();
+  document.getElementById('acc-tn').textContent = cm.tn.toLocaleString();
+  document.getElementById('acc-fp').textContent = cm.fp.toLocaleString();
+  document.getElementById('acc-fn').textContent = cm.fn.toLocaleString();
+
+  // Alert
+  if (d.is_anomaly) {
+    const sev = classifySev(d.score, d.threshold);
+    addAlert(d.score, sev, d.true_label);
+    flashScreen();
+  }
+
+  // Feature bars
+  if (d.per_feat) updateFeatBars(d.per_feat, d.is_anomaly);
+
+  drawAll();
+}
+
+// ── Severity ───────────────────────────────────────────────────────────────────
+function classifySev(score, thresh) {
+  const r = score / thresh;
+  if (r < 1.5) return 'LOW';
+  if (r < 2.5) return 'MEDIUM';
+  if (r < 4.0) return 'HIGH';
+  return 'CRITICAL';
+}
+
+const SEV_COLORS = { CRITICAL:'var(--attack)', HIGH:'#ff7733', MEDIUM:'var(--warn)', LOW:'var(--accent)' };
+
+// ── Alerts ─────────────────────────────────────────────────────────────────────
+function addAlert(score, sev, trueLabel) {
+  alertCount++;
+  document.getElementById('alert-badge').textContent = alertCount;
+
+  const feed  = document.getElementById('alert-feed');
+  const now   = new Date();
+  const time  = now.toTimeString().slice(0,8);
+  const color = SEV_COLORS[sev];
+  const info  = trueLabel === 1 ? 'Real attack flow (GT confirmed)' : 'False positive — benign flow';
+  const sevCls = sev.toLowerCase();
+
+  const row = document.createElement('div');
+  row.className = `alert-row sev-${sevCls}`;
+  row.innerHTML = `
+    <span style="font-size:9px;color:var(--muted)">${time}</span>
+    <span style="font-size:9px;color:${color};font-weight:700">
+      <span class="sev-pip" style="background:${color}"></span>${sev}
+    </span>
+    <span style="font-size:9px;color:var(--text)">${info}</span>
+    <span style="font-size:9px;color:var(--warn);font-weight:700">${score.toFixed(4)}</span>
+  `;
+  feed.insertBefore(row, feed.firstChild);
+  while (feed.children.length > 60) feed.removeChild(feed.lastChild);
+}
+
+function clearAlerts() {
+  document.getElementById('alert-feed').innerHTML = '';
+  alertCount = 0;
+  document.getElementById('alert-badge').textContent = '0';
+}
+
+function flashScreen() {
+  const f = document.getElementById('flash');
+  f.classList.remove('on');
+  void f.offsetWidth;
+  f.classList.add('on');
+}
+
+// ── Feature bars ───────────────────────────────────────────────────────────────
+function updateFeatBars(perFeat, isAnomaly) {
+  const el  = document.getElementById('feat-bars');
+  const max = Math.max(...perFeat, 0.001);
+  el.innerHTML = perFeat.slice(0,8).map((v, i) => {
+    const pct = Math.min((v / max) * 100, 100);
+    const color = pct > 70 ? 'var(--attack)' : pct > 40 ? 'var(--warn)' : 'var(--normal)';
+    return `
+      <div class="feat-row">
+        <span class="feat-name">${FEAT_NAMES[i] || 'Feature '+i}</span>
+        <div class="feat-bg"><div class="feat-fill" style="width:${pct}%;background:${color}"></div></div>
+        <span class="feat-val">${v.toFixed(3)}</span>
+      </div>`;
+  }).join('');
+}
+
+// ── Canvas ─────────────────────────────────────────────────────────────────────
+const tlCanvas   = document.getElementById('timeline');
+const histCanvas = document.getElementById('histogram');
+const tlCtx      = tlCanvas.getContext('2d');
+const histCtx    = histCanvas.getContext('2d');
+
+function resize() {
+  [tlCanvas, histCanvas].forEach(c => {
+    const w = c.parentElement.getBoundingClientRect().width - 28;
+    c.width  = w;
+    c.height = parseInt(c.getAttribute('height')) * 1.6;
+  });
+}
+
+window.addEventListener('resize', () => { resize(); drawAll(); });
+setTimeout(() => { resize(); }, 80);
+
+// ── Draw Timeline ──────────────────────────────────────────────────────────────
+function drawTimeline() {
+  const W = tlCanvas.width, H = tlCanvas.height;
+  tlCtx.clearRect(0,0,W,H);
+  tlCtx.fillStyle = '#0c1018'; tlCtx.fillRect(0,0,W,H);
+
+  if (scores.length < 2) {
+    tlCtx.fillStyle = 'rgba(58,80,112,0.4)';
+    tlCtx.font = '12px JetBrains Mono';
+    tlCtx.textAlign = 'center';
+    tlCtx.fillText('Waiting for model to be trained...', W/2, H/2);
+    return;
+  }
+
+  const PAD = {top:12, bottom:26, left:52, right:14};
+  const cW   = W - PAD.left - PAD.right;
+  const cH   = H - PAD.top  - PAD.bottom;
+  const pts  = Array(MAX_PTS).fill(0);
+  const off  = MAX_PTS - scores.length;
+  scores.forEach((s,i) => pts[off+i] = s);
+
+  const maxS = Math.max(...pts, threshold * 1.5, 0.001);
+  const toX  = i => PAD.left + (i / (MAX_PTS-1)) * cW;
+  const toY  = s => PAD.top  + cH - (s / maxS) * cH;
+
+  // Grid
+  tlCtx.strokeStyle='#1a2235'; tlCtx.lineWidth=0.5;
+  for (let i=0; i<=4; i++) {
+    const y = PAD.top + (i/4)*cH;
+    tlCtx.beginPath(); tlCtx.moveTo(PAD.left,y); tlCtx.lineTo(W-PAD.right,y); tlCtx.stroke();
+    tlCtx.fillStyle='#3a5070'; tlCtx.font='8px JetBrains Mono'; tlCtx.textAlign='right';
+    tlCtx.fillText(((1-i/4)*maxS).toFixed(3), PAD.left-4, y+3);
+  }
+
+  // Threshold
+  const ty = toY(threshold);
+  tlCtx.strokeStyle='#ffb300'; tlCtx.lineWidth=1.5; tlCtx.setLineDash([5,4]);
+  tlCtx.beginPath(); tlCtx.moveTo(PAD.left,ty); tlCtx.lineTo(W-PAD.right,ty); tlCtx.stroke();
+  tlCtx.setLineDash([]);
+  tlCtx.fillStyle='#ffb300'; tlCtx.font='bold 8px JetBrains Mono'; tlCtx.textAlign='right';
+  tlCtx.fillText(`${threshold.toFixed(4)}`, W-PAD.right-2, ty-4);
+
+  // Normal fill
+  tlCtx.beginPath(); tlCtx.moveTo(toX(0), toY(0));
+  pts.forEach((s,i) => tlCtx.lineTo(toX(i), toY(Math.min(s, threshold))));
+  tlCtx.lineTo(toX(MAX_PTS-1), toY(0)); tlCtx.closePath();
+  const g1 = tlCtx.createLinearGradient(0, PAD.top, 0, H);
+  g1.addColorStop(0,'rgba(0,229,170,0.2)'); g1.addColorStop(1,'rgba(0,229,170,0.01)');
+  tlCtx.fillStyle=g1; tlCtx.fill();
+
+  // Attack fill
+  pts.forEach((s,i) => {
+    if (s > threshold && i > 0) {
+      tlCtx.beginPath();
+      tlCtx.moveTo(toX(i-1), toY(threshold));
+      tlCtx.lineTo(toX(i),   toY(s));
+      tlCtx.lineTo(toX(i),   toY(threshold));
+      tlCtx.closePath();
+      tlCtx.fillStyle='rgba(255,51,85,0.3)'; tlCtx.fill();
+    }
+  });
+
+  // Line
+  tlCtx.beginPath();
+  let started = false;
+  pts.forEach((s,i) => {
+    if (s===0 && i<off) return;
+    if (!started) { tlCtx.moveTo(toX(i),toY(s)); started=true; }
+    else tlCtx.lineTo(toX(i),toY(s));
+  });
+  tlCtx.strokeStyle='#4488ff'; tlCtx.lineWidth=1.5; tlCtx.stroke();
+
+  // Attack dots
+  pts.forEach((s,i) => {
+    if (s > threshold) {
+      tlCtx.beginPath(); tlCtx.arc(toX(i), toY(s), 3, 0, Math.PI*2);
+      tlCtx.fillStyle='#ff3355';
+      tlCtx.shadowColor='#ff3355'; tlCtx.shadowBlur=6;
+      tlCtx.fill(); tlCtx.shadowBlur=0;
+    }
+  });
+
+  // X axis
+  tlCtx.fillStyle='#3a5070'; tlCtx.font='8px JetBrains Mono'; tlCtx.textAlign='center';
+  for (let i=0; i<=4; i++) tlCtx.fillText(Math.floor(i/4*MAX_PTS), toX(Math.floor(i/4*(MAX_PTS-1))), H-8);
+}
+
+// ── Draw Histogram ──────────────────────────────────────────────────────────────
+function drawHistogram() {
+  const W = histCanvas.width, H = histCanvas.height;
+  histCtx.clearRect(0,0,W,H);
+  histCtx.fillStyle='#0c1018'; histCtx.fillRect(0,0,W,H);
+
+  const s = allScores.slice(-800);
+  if (s.length < 5) return;
+
+  const maxS = Math.min(Math.max(...s)*1.1, threshold*4);
+  const BINS = 28;
+  const PAD  = {top:8, bottom:20, left:28, right:8};
+  const cW   = W - PAD.left - PAD.right;
+  const cH   = H - PAD.top  - PAD.bottom;
+  const bW   = maxS / BINS;
+  const hist = new Array(BINS).fill(0);
+  s.forEach(v => { const b = Math.min(Math.floor(v/bW), BINS-1); hist[b]++; });
+  const maxH = Math.max(...hist);
+  const barW = cW / BINS;
+
+  hist.forEach((c,i) => {
+    const bStart = i * bW;
+    const x = PAD.left + i*barW;
+    const h = (c/maxH)*cH;
+    const y = PAD.top + cH - h;
+    histCtx.fillStyle = bStart >= threshold
+      ? 'rgba(255,51,85,0.65)' : 'rgba(0,229,170,0.45)';
+    histCtx.fillRect(x+1, y, barW-2, h);
+  });
+
+  // Threshold
+  const tx = PAD.left + (threshold/maxS)*cW;
+  histCtx.strokeStyle='#ffb300'; histCtx.lineWidth=1.5; histCtx.setLineDash([4,3]);
+  histCtx.beginPath(); histCtx.moveTo(tx,PAD.top); histCtx.lineTo(tx,PAD.top+cH); histCtx.stroke();
+  histCtx.setLineDash([]);
+
+  histCtx.fillStyle='#3a5070'; histCtx.font='8px JetBrains Mono'; histCtx.textAlign='center';
+  for (let i=0; i<=3; i++) histCtx.fillText((i/3*maxS).toFixed(3), PAD.left+(i/3)*cW, H-6);
+}
+
+function drawAll() { drawTimeline(); drawHistogram(); }
+
+// ── Training ───────────────────────────────────────────────────────────────────
+async function startTraining() {
+  const btn = document.getElementById('train-btn');
+  btn.disabled = true; btn.textContent = '⏳ Training...';
+  setBadge('model-badge', 'MODEL: TRAINING', 'badge-warn');
+
+  const res = await fetch('/train', { method:'POST' });
+  const data = await res.json();
+
+  if (data.status === 'already_trained') {
+    setBadge('model-badge', 'MODEL: READY', 'badge-ws');
+    btn.textContent = '✓ Trained';
+    return;
+  }
+
+  // Poll training log every 2s
+  logInterval = setInterval(pollStatus, 2000);
+}
+
+async function pollStatus() {
+  try {
+    const res  = await fetch('/status');
+    const data = await res.json();
+
+    // Update log
+    const box = document.getElementById('log-box');
+    data.train_log.forEach(line => {
+      const existing = Array.from(box.children).map(c => c.textContent);
+      if (!existing.includes(line)) {
+        const div = document.createElement('div');
+        div.className = 'log-line ' + (line.startsWith('✅') || line.startsWith('✓') ? 'ok' : line.startsWith('ERROR') ? 'err' : 'info');
+        div.textContent = line;
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+      }
+    });
+
+    if (data.is_ready && !data.is_training) {
+      clearInterval(logInterval);
+      setBadge('model-badge', `MODEL: READY · ${data.device.toUpperCase()}`, 'badge-ws');
+      document.getElementById('train-btn').textContent = '✓ Trained';
+      document.getElementById('thresh-slider').value = data.threshold || 0.05;
+      threshold = data.threshold || 0.05;
+      document.getElementById('thresh-disp').textContent = threshold.toFixed(4);
+    }
+  } catch(e) {}
+}
+
+// ── Threshold ──────────────────────────────────────────────────────────────────
+async function setThreshold(val) {
+  threshold = parseFloat(val);
+  document.getElementById('thresh-disp').textContent = threshold.toFixed(4);
+  try { await fetch(`/threshold/${threshold}`, {method:'POST'}); } catch(e) {}
+}
+
+// ── Utils ──────────────────────────────────────────────────────────────────────
+function setBadge(id, text, cls) {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.className = 'badge ' + cls;
+}
+
+function clearAlerts() {
+  document.getElementById('alert-feed').innerHTML = '';
+  alertCount = 0;
+  document.getElementById('alert-badge').textContent = '0';
+}
+
+function updateClock() {
+  document.getElementById('clock').textContent = new Date().toTimeString().slice(0,8);
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────────
+connect();
+pollStatus();   // check if model already trained on startup
+setInterval(updateClock, 1000);
+updateClock();
+setInterval(drawAll, 200);   // redraw at 5fps even when no new data
+
+// Initial empty draws
+setTimeout(() => { resize(); drawAll(); }, 100);
+</script>
+</body>
+</html>
